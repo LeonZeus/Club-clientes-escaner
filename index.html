@@ -195,6 +195,7 @@ const API_URL =
 let scanner = null;
 let clienteActual = null;
 let sesionActiva = false;
+let tokenSesion = null;
 
 
 // =============================================
@@ -256,6 +257,8 @@ async function iniciarSesion() {
     }
 
     sesionActiva = true;
+
+    tokenSesion = datos.token;
 
     document
       .getElementById('pantallaLogin')
@@ -380,7 +383,8 @@ async function buscarCliente(id) {
         body: JSON.stringify({
 
           accion: 'buscar',
-          id: id
+          id: id,
+          token: tokenSesion
 
         })
 
@@ -566,7 +570,9 @@ async function registrarCompra() {
 
           id: clienteActual.id,
 
-          importe: importe
+          importe: importe,
+
+          token: tokenSesion
 
         })
 
@@ -671,6 +677,8 @@ function prepararSiguiente() {
 function cerrarSesion() {
 
   sesionActiva = false;
+
+  tokenSesion = null
 
   clienteActual = null;
 
