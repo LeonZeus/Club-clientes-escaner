@@ -5,12 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <title>Escáner Club Clientes</title>
+  <title>Club Clientes - Empleados</title>
 
   <script src="https://unpkg.com/html5-qrcode"></script>
 
   <style>
-
     body {
       font-family: Arial, sans-serif;
       background: #f4f4f4;
@@ -26,6 +25,7 @@
     .tarjeta {
       background: white;
       padding: 25px;
+      margin-bottom: 20px;
       border-radius: 15px;
       box-shadow: 0 3px 12px rgba(0,0,0,0.12);
     }
@@ -34,29 +34,34 @@
       text-align: center;
     }
 
-    button {
-      width: 100%;
-      padding: 14px;
-      margin-top: 10px;
-      border: 0;
-      border-radius: 8px;
-      background: #222;
-      color: white;
-      font-size: 16px;
+    h2 {
+      margin-top: 0;
     }
 
     input {
       width: 100%;
       box-sizing: border-box;
-      padding: 13px;
-      margin: 7px 0;
+      padding: 14px;
+      margin: 8px 0;
       border: 1px solid #ccc;
       border-radius: 8px;
-      font-size: 16px;
+      font-size: 18px;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 10px;
+      border: 0;
+      border-radius: 8px;
+      background: #222;
+      color: white;
+      font-size: 17px;
+      cursor: pointer;
     }
 
     .resultado {
-      margin-top: 20px;
+      margin-top: 15px;
       padding: 15px;
       border-radius: 10px;
       background: #eee;
@@ -71,36 +76,107 @@
       color: #900;
     }
 
+    .oculto {
+      display: none;
+    }
+
     #lectorQR {
       margin-top: 20px;
     }
 
+    .botonCerrar {
+      background: #900;
+    }
   </style>
-
 </head>
-
 
 <body>
 
 <div class="contenedor">
 
-  <div class="tarjeta">
+  <!-- LOGIN -->
+
+  <div id="pantallaLogin" class="tarjeta">
 
     <h1>🏪 Club Clientes</h1>
 
-    <h2>📷 Escanear cliente</h2>
+    <h2>🔐 Acceso de empleados</h2>
 
-    <p>
-      Pulsa el botón y apunta la cámara al QR del cliente.
-    </p>
+    <p>Introduce el PIN para acceder.</p>
 
-    <button onclick="iniciarEscaner()">
-      📷 Abrir cámara
+    <input
+      id="pin"
+      type="password"
+      inputmode="numeric"
+      placeholder="PIN">
+
+    <button onclick="iniciarSesion()">
+      🔓 Entrar
     </button>
 
-    <div id="lectorQR"></div>
+    <div id="resultadoLogin"></div>
 
-    <div id="resultado"></div>
+  </div>
+
+
+  <!-- ZONA EMPLEADOS -->
+
+  <div id="zonaEmpleados" class="oculto">
+
+    <div class="tarjeta">
+
+      <h1>🏪 Club Clientes</h1>
+
+      <h2>📷 Escanear cliente</h2>
+
+      <p>Apunta la cámara al QR de la tarjeta.</p>
+
+      <button onclick="iniciarEscaner()">
+        📷 Abrir cámara
+      </button>
+
+      <div id="lectorQR"></div>
+
+    </div>
+
+
+    <!-- CLIENTE -->
+
+    <div id="zonaCliente" class="tarjeta oculto">
+
+      <div id="clienteInfo"></div>
+
+      <hr>
+
+      <h3>💰 Añadir compra</h3>
+
+      <input
+        id="importe"
+        type="number"
+        step="0.01"
+        inputmode="decimal"
+        placeholder="Importe (€)">
+
+      <button onclick="registrarCompra()">
+        🛒 Registrar compra
+      </button>
+
+      <div id="resultadoCompra"></div>
+
+    </div>
+
+
+    <div class="tarjeta">
+
+      <button
+        onclick="cerrarSesion()"
+        class="botonCerrar">
+
+        🚪 Cerrar sesión
+
+      </button>
+
+    </div>
 
   </div>
 
@@ -109,22 +185,113 @@
 
 <script>
 
-// ======================================================
-// DIRECCIÓN DE TU APPS SCRIPT
-// ======================================================
+// =============================================
+// CONFIGURACIÓN
+// =============================================
 
 const API_URL =
-  'https://script.google.com/macros/s/AKfycbz6SChCEWx8c6NYg0VpyN3HN5Tu2Ae7udJLcXqgcrS6BqF5a1A_snDgRcys_v7YYBLjAA/exec';
-
-
-// ======================================================
-// ESCÁNER
-// ======================================================
+'https://script.google.com/macros/s/AKfycbz6SChCEWx8c6NYg0VpyN3HN5Tu2Ae7udJLcXqgcrS6BqF5a1A_snDgRcys_v7YYBLjAA/exec';
 
 let scanner = null;
+let clienteActual = null;
+let sesionActiva = false;
 
+
+// =============================================
+// LOGIN
+// =============================================
+
+async function iniciarSesion() {
+
+  const pin =
+    document.getElementById('pin').value;
+
+  const resultado =
+    document.getElementById('resultadoLogin');
+
+  if (!pin) {
+
+    resultado.className =
+      'resultado error';
+
+    resultado.innerHTML =
+      '❌ Introduce el PIN.';
+
+    return;
+  }
+
+  resultado.className = 'resultado';
+
+  resultado.innerHTML =
+    '🔐 Comprobando...';
+
+  try {
+
+    const respuesta =
+      await fetch(API_URL, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          accion: 'login',
+          pin: pin
+
+        })
+
+      });
+
+    const datos =
+      await respuesta.json();
+
+    if (!datos.ok) {
+
+      resultado.className =
+        'resultado error';
+
+      resultado.innerHTML =
+        '❌ PIN incorrecto.';
+
+      return;
+    }
+
+    sesionActiva = true;
+
+    document
+      .getElementById('pantallaLogin')
+      .classList.add('oculto');
+
+    document
+      .getElementById('zonaEmpleados')
+      .classList.remove('oculto');
+
+  }
+
+  catch (error) {
+
+    resultado.className =
+      'resultado error';
+
+    resultado.innerHTML =
+      '❌ Error de conexión.<br><br>' +
+      error.message;
+
+  }
+}
+
+
+// =============================================
+// ESCÁNER
+// =============================================
 
 function iniciarEscaner() {
+
+  if (!sesionActiva) {
+
+    alert('Debes iniciar sesión.');
+
+    return;
+  }
 
   const lector =
     document.getElementById('lectorQR');
@@ -133,7 +300,6 @@ function iniciarEscaner() {
 
   scanner =
     new Html5Qrcode('lectorQR');
-
 
   scanner.start(
 
@@ -148,7 +314,6 @@ function iniciarEscaner() {
         width: 250,
         height: 250
       }
-
     },
 
     function(texto) {
@@ -161,25 +326,25 @@ function iniciarEscaner() {
 
     function(error) {
 
-      // Ignorar errores mientras busca el QR
+      // Ignorar errores mientras busca
 
     }
 
   ).catch(function(error) {
 
-    mostrarError(
+    lector.innerHTML =
+      '<div class="resultado error">' +
       '❌ No se pudo abrir la cámara.<br><br>' +
-      error
-    );
+      error +
+      '</div>';
 
   });
-
 }
 
 
-// ======================================================
+// =============================================
 // DETENER ESCÁNER
-// ======================================================
+// =============================================
 
 function detenerEscaner() {
 
@@ -194,19 +359,16 @@ function detenerEscaner() {
 
     })
     .catch(function() {});
-
 }
 
 
-// ======================================================
+// =============================================
 // BUSCAR CLIENTE
-// ======================================================
+// =============================================
 
 async function buscarCliente(id) {
 
-  mostrarResultado(
-    '🔎 Buscando cliente...'
-  );
+  mostrarClienteCargando();
 
   try {
 
@@ -218,73 +380,70 @@ async function buscarCliente(id) {
         body: JSON.stringify({
 
           accion: 'buscar',
-
           id: id
 
         })
 
       });
 
-
     const datos =
       await respuesta.json();
 
-
     if (!datos.ok) {
 
-      mostrarError(
-        '❌ ' + datos.error
+      mostrarErrorCliente(
+        datos.error
       );
 
       return;
     }
-
 
     if (!datos.cliente) {
 
-      mostrarError(
-        '❌ Cliente no encontrado.<br><br>' +
-        'ID leído: ' + id
+      mostrarErrorCliente(
+        'Cliente no encontrado.<br><br>' +
+        'ID leído: ' +
+        escaparHTML(id)
       );
 
       return;
     }
 
+    clienteActual =
+      datos.cliente;
 
     mostrarCliente(
       datos.cliente
     );
 
-
   }
 
   catch (error) {
 
-    mostrarError(
-      '❌ Error de conexión.<br><br>' +
+    mostrarErrorCliente(
+      'Error de conexión.<br><br>' +
       error.message
     );
 
   }
-
 }
 
 
-// ======================================================
+// =============================================
 // MOSTRAR CLIENTE
-// ======================================================
+// =============================================
 
 function mostrarCliente(cliente) {
 
-  const resultado =
-    document.getElementById('resultado');
+  const zona =
+    document.getElementById('zonaCliente');
 
+  const info =
+    document.getElementById('clienteInfo');
 
-  resultado.className =
-    'resultado exito';
+  zona.classList.remove('oculto');
 
-
-  resultado.innerHTML =
+  info.innerHTML =
 
     '<h2>👤 ' +
     escaparHTML(cliente.nombre) +
@@ -304,53 +463,95 @@ function mostrarCliente(cliente) {
 
     '<p>🛒 Compras: ' +
     cliente.compras +
-    '</p>' +
+    '</p>';
 
-    '<hr>' +
-
-    '<h3>💰 Añadir compra</h3>' +
-
-    '<input ' +
-    'id="importe" ' +
-    'type="number" ' +
-    'step="0.01" ' +
-    'placeholder="Importe (€)">' +
-
-    '<button onclick="registrarCompra(\'' +
-    cliente.id +
-    '\')">' +
-
-    '🛒 Registrar compra' +
-
-    '</button>';
-
+  document
+    .getElementById('resultadoCompra')
+    .innerHTML = '';
 }
 
 
-// ======================================================
+// =============================================
+// CLIENTE CARGANDO
+// =============================================
+
+function mostrarClienteCargando() {
+
+  const zona =
+    document.getElementById('zonaCliente');
+
+  zona.classList.remove('oculto');
+
+  document
+    .getElementById('clienteInfo')
+    .innerHTML =
+      '<p>🔎 Buscando cliente...</p>';
+}
+
+
+// =============================================
+// ERROR CLIENTE
+// =============================================
+
+function mostrarErrorCliente(mensaje) {
+
+  const zona =
+    document.getElementById('zonaCliente');
+
+  zona.classList.remove('oculto');
+
+  document
+    .getElementById('clienteInfo')
+    .innerHTML =
+
+      '<div class="resultado error">' +
+      '❌ ' +
+      mensaje +
+      '</div>';
+}
+
+
+// =============================================
 // REGISTRAR COMPRA
-// ======================================================
+// =============================================
 
-async function registrarCompra(id) {
+async function registrarCompra() {
 
-  const importe =
-    document.getElementById('importe').value;
+  if (!clienteActual) {
 
-
-  if (!importe || Number(importe) <= 0) {
-
-    mostrarError(
-      '❌ Introduce un importe válido.'
-    );
+    alert('Primero escanea un cliente.');
 
     return;
   }
 
+  const importe =
+    document.getElementById('importe').value;
 
-  mostrarResultado(
-    '💾 Registrando compra...'
-  );
+  if (!importe ||
+      Number(importe) <= 0) {
 
+    document
+      .getElementById('resultadoCompra')
+      .className =
+        'resultado error';
+
+    document
+      .getElementById('resultadoCompra')
+      .innerHTML =
+        '❌ Introduce un importe válido.';
+
+    return;
+  }
+
+  document
+    .getElementById('resultadoCompra')
+    .className =
+      'resultado';
+
+  document
+    .getElementById('resultadoCompra')
+    .innerHTML =
+      '💾 Guardando compra...';
 
   try {
 
@@ -363,7 +564,7 @@ async function registrarCompra(id) {
 
           accion: 'compra',
 
-          id: id,
+          id: clienteActual.id,
 
           importe: importe
 
@@ -371,107 +572,129 @@ async function registrarCompra(id) {
 
       });
 
-
     const datos =
       await respuesta.json();
 
-
     if (!datos.ok) {
 
-      mostrarError(
-        '❌ ' + datos.error
-      );
+      document
+        .getElementById('resultadoCompra')
+        .className =
+          'resultado error';
+
+      document
+        .getElementById('resultadoCompra')
+        .innerHTML =
+          '❌ ' +
+          datos.error;
 
       return;
     }
 
-
     const compra =
       datos.resultado;
 
+    document
+      .getElementById('resultadoCompra')
+      .className =
+        'resultado exito';
 
-    const resultado =
-      document.getElementById('resultado');
+    document
+      .getElementById('resultadoCompra')
+      .innerHTML =
 
+        '<h3>✅ Compra registrada</h3>' +
 
-    resultado.className =
-      'resultado exito';
+        '<p>👤 ' +
+        escaparHTML(compra.nombre) +
+        '</p>' +
 
+        '<p>💰 Compra: <strong>' +
+        Number(importe).toFixed(2) +
+        ' €</strong></p>' +
 
-    resultado.innerHTML =
+        '<p>⭐ Puntos añadidos: <strong>+' +
+        compra.puntosAñadidos +
+        '</strong></p>' +
 
-      '<h2>✅ Compra registrada</h2>' +
+        '<p>⭐ Puntos totales: <strong>' +
+        compra.puntosTotales +
+        '</strong></p>' +
 
-      '<p>👤 ' +
-      escaparHTML(compra.nombre) +
-      '</p>' +
-
-      '<p>💰 Compra: <strong>' +
-      Number(importe).toFixed(2) +
-      ' €</strong></p>' +
-
-      '<p>⭐ Puntos añadidos: <strong>+' +
-      compra.puntosAñadidos +
-      '</strong></p>' +
-
-      '<p>⭐ Puntos totales: <strong>' +
-      compra.puntosTotales +
-      '</strong></p>' +
-
-      '<button onclick="iniciarEscaner()">' +
-      '📷 Escanear siguiente cliente' +
-      '</button>';
-
+        '<button onclick="prepararSiguiente()">' +
+        '📷 Escanear siguiente cliente' +
+        '</button>';
 
   }
 
   catch (error) {
 
-    mostrarError(
-      '❌ Error de conexión.<br><br>' +
-      error.message
-    );
+    document
+      .getElementById('resultadoCompra')
+      .className =
+        'resultado error';
 
+    document
+      .getElementById('resultadoCompra')
+      .innerHTML =
+
+        '❌ Error de conexión.<br><br>' +
+        error.message;
   }
-
 }
 
 
-// ======================================================
-// MENSAJES
-// ======================================================
+// =============================================
+// SIGUIENTE CLIENTE
+// =============================================
 
-function mostrarResultado(texto) {
+function prepararSiguiente() {
 
-  const resultado =
-    document.getElementById('resultado');
+  clienteActual = null;
 
-  resultado.className =
-    'resultado';
+  document
+    .getElementById('zonaCliente')
+    .classList.add('oculto');
 
-  resultado.innerHTML =
-    texto;
+  document
+    .getElementById('importe')
+    .value = '';
 
+  iniciarEscaner();
 }
 
 
-function mostrarError(texto) {
+// =============================================
+// CERRAR SESIÓN
+// =============================================
 
-  const resultado =
-    document.getElementById('resultado');
+function cerrarSesion() {
 
-  resultado.className =
-    'resultado error';
+  sesionActiva = false;
 
-  resultado.innerHTML =
-    texto;
+  clienteActual = null;
 
+  document
+    .getElementById('zonaEmpleados')
+    .classList.add('oculto');
+
+  document
+    .getElementById('pantallaLogin')
+    .classList.remove('oculto');
+
+  document
+    .getElementById('pin')
+    .value = '';
+
+  document
+    .getElementById('resultadoLogin')
+    .innerHTML = '';
 }
 
 
-// ======================================================
-// SEGURIDAD
-// ======================================================
+// =============================================
+// SEGURIDAD HTML
+// =============================================
 
 function escaparHTML(texto) {
 
@@ -482,10 +705,10 @@ function escaparHTML(texto) {
     texto;
 
   return div.innerHTML;
-
 }
 
 </script>
 
 </body>
+
 </html>
