@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Escáner Club Clientes</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .contenedor {
+      max-width: 500px;
+      margin: auto;
+    }
+
+    .tarjeta {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.12);
+    }
+
+    h1 {
+      text-align: center;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 10px;
+      border: 0;
+      border-radius: 8px;
+      background: #222;
+      color: white;
+      font-size: 16px;
+    }
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 13px;
+      margin: 7px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    .resultado {
+      margin-top: 20px;
+      padding: 15px;
+      border-radius: 10px;
+      background: #eee;
+    }
+
+    .exito {
+      background: #e4f7e8;
+    }
+
+    .error {
+      background: #ffe5e5;
+      color: #900;
+    }
+
+    #lectorQR {
+      margin-top: 20px;
+    }
+
+  </style>
+
+</head>
+
+
+<body>
+
+<div class="contenedor">
+
+  <div class="tarjeta">
+
+    <h1>🏪 Club Clientes</h1>
+
+    <h2>📷 Escanear cliente</h2>
+
+    <p>
+      Pulsa el botón y apunta la cámara al QR del cliente.
+    </p>
+
+    <button onclick="iniciarEscaner()">
+      📷 Abrir cámara
+    </button>
+
+    <div id="lectorQR"></div>
+
+    <div id="resultado"></div>
+
+  </div>
+
+</div>
+
+
+<script>
+
+// ======================================================
+// DIRECCIÓN DE TU APPS SCRIPT
+// ======================================================
+
+const API_URL =
+  'https://script.google.com/macros/s/AKfycbz6SChCEWx8c6NYg0VpyN3HN5Tu2Ae7udJLcXqgcrS6BqF5a1A_snDgRcys_v7YYBLjAA/exec';
+
+
+// ======================================================
+// ESCÁNER
+// ======================================================
+
+let scanner = null;
+
+
+function iniciarEscaner() {
+
+  const lector =
+    document.getElementById('lectorQR');
+
+  lector.innerHTML = '';
+
+  scanner =
+    new Html5Qrcode('lectorQR');
+
+
+  scanner.start(
+
+    {
+      facingMode: 'environment'
+    },
+
+    {
+      fps: 10,
+
+      qrbox: {
+        width: 250,
+        height: 250
+      }
+
+    },
+
+    function(texto) {
+
+      detenerEscaner();
+
+      buscarCliente(texto);
+
+    },
+
+    function(error) {
+
+      // Ignorar errores mientras busca el QR
+
+    }
+
+  ).catch(function(error) {
+
+    mostrarError(
+      '❌ No se pudo abrir la cámara.<br><br>' +
+      error
+    );
+
+  });
+
+}
+
+
+// ======================================================
+// DETENER ESCÁNER
+// ======================================================
+
+function detenerEscaner() {
+
+  if (!scanner) {
+    return;
+  }
+
+  scanner.stop()
+    .then(function() {
+
+      scanner.clear();
+
+    })
+    .catch(function() {});
+
+}
+
+
+// ======================================================
+// BUSCAR CLIENTE
+// ======================================================
+
+async function buscarCliente(id) {
+
+  mostrarResultado(
+    '🔎 Buscando cliente...'
+  );
+
+  try {
+
+    const respuesta =
+      await fetch(API_URL, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          accion: 'buscar',
+
+          id: id
+
+        })
+
+      });
+
+
+    const datos =
+      await respuesta.json();
+
+
+    if (!datos.ok) {
+
+      mostrarError(
+        '❌ ' + datos.error
+      );
+
+      return;
+    }
+
+
+    if (!datos.cliente) {
+
+      mostrarError(
+        '❌ Cliente no encontrado.<br><br>' +
+        'ID leído: ' + id
+      );
+
+      return;
+    }
+
+
+    mostrarCliente(
+      datos.cliente
+    );
+
+
+  }
+
+  catch (error) {
+
+    mostrarError(
+      '❌ Error de conexión.<br><br>' +
+      error.message
+    );
+
+  }
+
+}
+
+
+// ======================================================
+// MOSTRAR CLIENTE
+// ======================================================
+
+function mostrarCliente(cliente) {
+
+  const resultado =
+    document.getElementById('resultado');
+
+
+  resultado.className =
+    'resultado exito';
+
+
+  resultado.innerHTML =
+
+    '<h2>👤 ' +
+    escaparHTML(cliente.nombre) +
+    '</h2>' +
+
+    '<p>🆔 <strong>' +
+    escaparHTML(cliente.id) +
+    '</strong></p>' +
+
+    '<p>📞 ' +
+    escaparHTML(cliente.telefono) +
+    '</p>' +
+
+    '<p>⭐ Puntos: <strong>' +
+    cliente.puntos +
+    '</strong></p>' +
+
+    '<p>🛒 Compras: ' +
+    cliente.compras +
+    '</p>' +
+
+    '<hr>' +
+
+    '<h3>💰 Añadir compra</h3>' +
+
+    '<input ' +
+    'id="importe" ' +
+    'type="number" ' +
+    'step="0.01" ' +
+    'placeholder="Importe (€)">' +
+
+    '<button onclick="registrarCompra(\'' +
+    cliente.id +
+    '\')">' +
+
+    '🛒 Registrar compra' +
+
+    '</button>';
+
+}
+
+
+// ======================================================
+// REGISTRAR COMPRA
+// ======================================================
+
+async function registrarCompra(id) {
+
+  const importe =
+    document.getElementById('importe').value;
+
+
+  if (!importe || Number(importe) <= 0) {
+
+    mostrarError(
+      '❌ Introduce un importe válido.'
+    );
+
+    return;
+  }
+
+
+  mostrarResultado(
+    '💾 Registrando compra...'
+  );
+
+
+  try {
+
+    const respuesta =
+      await fetch(API_URL, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          accion: 'compra',
+
+          id: id,
+
+          importe: importe
+
+        })
+
+      });
+
+
+    const datos =
+      await respuesta.json();
+
+
+    if (!datos.ok) {
+
+      mostrarError(
+        '❌ ' + datos.error
+      );
+
+      return;
+    }
+
+
+    const compra =
+      datos.resultado;
+
+
+    const resultado =
+      document.getElementById('resultado');
+
+
+    resultado.className =
+      'resultado exito';
+
+
+    resultado.innerHTML =
+
+      '<h2>✅ Compra registrada</h2>' +
+
+      '<p>👤 ' +
+      escaparHTML(compra.nombre) +
+      '</p>' +
+
+      '<p>💰 Compra: <strong>' +
+      Number(importe).toFixed(2) +
+      ' €</strong></p>' +
+
+      '<p>⭐ Puntos añadidos: <strong>+' +
+      compra.puntosAñadidos +
+      '</strong></p>' +
+
+      '<p>⭐ Puntos totales: <strong>' +
+      compra.puntosTotales +
+      '</strong></p>' +
+
+      '<button onclick="iniciarEscaner()">' +
+      '📷 Escanear siguiente cliente' +
+      '</button>';
+
+
+  }
+
+  catch (error) {
+
+    mostrarError(
+      '❌ Error de conexión.<br><br>' +
+      error.message
+    );
+
+  }
+
+}
+
+
+// ======================================================
+// MENSAJES
+// ======================================================
+
+function mostrarResultado(texto) {
+
+  const resultado =
+    document.getElementById('resultado');
+
+  resultado.className =
+    'resultado';
+
+  resultado.innerHTML =
+    texto;
+
+}
+
+
+function mostrarError(texto) {
+
+  const resultado =
+    document.getElementById('resultado');
+
+  resultado.className =
+    'resultado error';
+
+  resultado.innerHTML =
+    texto;
+
+}
+
+
+// ======================================================
+// SEGURIDAD
+// ======================================================
+
+function escaparHTML(texto) {
+
+  const div =
+    document.createElement('div');
+
+  div.textContent =
+    texto;
+
+  return div.innerHTML;
+
+}
+
+</script>
+
+</body>
+</html>
